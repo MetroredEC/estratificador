@@ -1,0 +1,23 @@
+[
+  {
+    "id": "admin",
+    "nombre": "Admin",
+    "email": "admin@demo.local",
+    "password": "Admin123!",
+    "rol": "Admin"
+  },
+  {
+    "id": "auditor1",
+    "nombre": "Auditor 1",
+    "email": "auditor1@demo.local",
+    "password": "Auditor123!",
+    "rol": "Auditor"
+  },
+  {
+    "id": "auditor2",
+    "nombre": "Auditor 2",
+    "email": "auditor2@demo.local",
+    "password": "Auditor123!",
+    "rol": "Auditor"
+  }
+]

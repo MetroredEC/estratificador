@@ -1,0 +1,8 @@
+{
+  "fraccion": 0.1,
+  "minimos": {
+    "Medicina General": 10,
+    "Pediatría": 6,
+    "Ginecología": 6
+  }
+}

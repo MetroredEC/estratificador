@@ -1,0 +1,541 @@
+<!DOCTYPE html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Auditoría Médica — Herramienta Completa</title>
+    <style>
+      body {
+        font-family: Arial, sans-serif;
+        margin: 0;
+        padding: 0;
+      }
+      nav {
+        background-color: #0b4a6f;
+        color: white;
+        padding: 10px 20px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+      }
+      nav .title {
+        font-weight: bold;
+      }
+      nav .menu button {
+        background: none;
+        border: none;
+        color: white;
+        margin-left: 10px;
+        font-size: 0.9rem;
+        cursor: pointer;
+      }
+      nav .menu button.active {
+        text-decoration: underline;
+      }
+      #content > section {
+        display: none;
+        padding: 20px;
+      }
+      #content > section.active {
+        display: block;
+      }
+      h2 {
+        color: #0b4a6f;
+      }
+      .hidden {
+        display: none;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        margin-top: 1rem;
+      }
+      th, td {
+        border: 1px solid #ccc;
+        padding: 4px 8px;
+      }
+      th {
+        background-color: #f2f2f2;
+      }
+      .btn {
+        padding: 6px 12px;
+        border: none;
+        background: #0b4a6f;
+        color: white;
+        border-radius: 4px;
+        cursor: pointer;
+        margin-top: 10px;
+      }
+      .btn:disabled {
+        background-color: #aaa;
+        cursor: default;
+      }
+      .form-group {
+        margin-bottom: 0.75rem;
+      }
+      label {
+        display: block;
+        font-weight: bold;
+        margin-bottom: 0.25rem;
+      }
+      input[type="file"], input[type="text"], input[type="password"], input[type="month"], select, textarea {
+        width: 100%;
+        padding: 6px;
+        box-sizing: border-box;
+      }
+    </style>
+  </head>
+  <body>
+    <nav id="navbar" class="hidden">
+      <div class="title">Auditoría Médica</div>
+      <div class="menu">
+        <button data-page="asignaciones">Asignaciones</button>
+        <button data-page="auditorias">Auditorías</button>
+        <button data-page="dashboard">Dashboard</button>
+        <button id="btnLogout">Salir</button>
+      </div>
+    </nav>
+    <!-- Login section -->
+    <section id="loginSection">
+      <h2>Ingreso</h2>
+      <p>Inicia sesión con tu email y contraseña.</p>
+      <div class="form-group">
+        <label>Email:</label>
+        <input type="text" id="loginEmail" />
+      </div>
+      <div class="form-group">
+        <label>Contraseña:</label>
+        <input type="password" id="loginPassword" />
+      </div>
+      <div class="form-group">
+        <label>(Opcional) Cargar usuarios (users.json):</label>
+        <input type="file" id="loginUsersFile" accept=".json" />
+      </div>
+      <button id="btnLogin" class="btn">Ingresar</button>
+      <p id="loginError" style="color:red;"></p>
+    </section>
+    <!-- Content -->
+    <div id="content">
+      <!-- Asignaciones -->
+      <section id="page-asignaciones">
+        <h2>Asignaciones</h2>
+        <p>Carga el archivo <strong>ARC_AUDITORIA_MEDICA.csv</strong> y define la fracción de la muestra. Puedes cargar una configuración de estratificación con mínimos por especialidad.</p>
+        <div class="form-group">
+          <label>ARC_AUDITORIA_MEDICA.csv:</label>
+          <input type="file" id="arcFile" accept=".csv" />
+        </div>
+        <div class="form-group">
+          <label>estratificacion.json (opcional):</label>
+          <input type="file" id="estFile" accept=".json" />
+        </div>
+        <div class="form-group">
+          <label>Mes (YYYY-MM):</label>
+          <input type="month" id="assignMonth" />
+        </div>
+        <div class="form-group">
+          <label>Fracción de muestra:</label>
+          <input type="number" id="assignFraction" min="0" max="1" step="0.01" value="0.1" />
+        </div>
+        <button id="btnGenAssignments" class="btn" disabled>Generar asignaciones</button>
+        <div id="assignSummary"></div>
+      </section>
+      <!-- Auditorías -->
+      <section id="page-auditorias">
+        <h2>Auditorías</h2>
+        <p>Selecciona una asignación y completa el formulario de parámetros (1/0/NA). Tu puntuación se calculará automáticamente.</p>
+        <div class="form-group">
+          <label>Asignación:</label>
+          <select id="auditSelect"></select>
+        </div>
+        <div id="auditFormContainer"></div>
+      </section>
+      <!-- Dashboard -->
+      <section id="page-dashboard">
+        <h2>Dashboard</h2>
+        <div id="dashboardContent"></div>
+      </section>
+    </div>
+    <script>
+      // Estado global simple
+      const state = {
+        users: [
+          { id: 'admin', nombre: 'Admin', email: 'admin@demo.local', password: 'Admin123!', rol: 'Admin' },
+          { id: 'aud1', nombre: 'Auditor 1', email: 'auditor@demo.local', password: 'Auditor123!', rol: 'Auditor' }
+        ],
+        currentUser: null,
+        arcRecords: [],
+        stratConfig: { fraccion: 0.1, minimos: {} },
+        assignments: [],
+        audits: [],
+        params: [
+          { id: 'p1', nombre: 'Historia clínica legible', claveKPI: 'registro', descripcion: '' },
+          { id: 'p2', nombre: 'Diagnóstico correcto', claveKPI: 'guia', descripcion: '' },
+          { id: 'p3', nombre: 'Signos vitales completos', claveKPI: 'signos', descripcion: '' },
+          { id: 'p4', nombre: 'Exámenes pertinentes', claveKPI: 'examen', descripcion: '' },
+          { id: 'p5', nombre: 'Adherencia a guías', claveKPI: 'guia', descripcion: '' }
+        ]
+      };
+
+      // Utilidades
+      function parseCSV(text) {
+        const lines = text.replace(/\r\n/g, '\n').split('\n').filter(l => l.trim() !== '');
+        if (!lines.length) return [];
+        const delims = [',', ';', '\t', '|'];
+        let chosen = ',';
+        let maxFields = 0;
+        for (const d of delims) {
+          const count = lines[0].split(d).length;
+          if (count > maxFields) {
+            chosen = d;
+            maxFields = count;
+          }
+        }
+        const headers = lines[0].split(chosen).map(h => h.trim().replace(/^\ufeff/, ''));
+        const records = [];
+        for (let i = 1; i < lines.length; i++) {
+          const parts = lines[i].split(chosen).map(p => p.trim());
+          const obj = {};
+          headers.forEach((h, idx) => {
+            obj[h] = parts[idx] !== undefined ? parts[idx] : '';
+          });
+          records.push(obj);
+        }
+        return records;
+      }
+      function parseDateStr(s) {
+        if (!s) return null;
+        s = s.trim();
+        const parts = s.split(/[\/-]/);
+        if (parts.length === 3) {
+          if (parts[0].length === 4) {
+            return new Date(parts[0], parseInt(parts[1]) - 1, parseInt(parts[2]));
+          }
+          return new Date(parts[2], parseInt(parts[1]) - 1, parseInt(parts[0]));
+        }
+        return new Date(s);
+      }
+      function stringToSeed(str) {
+        let h = 0;
+        for (let i = 0; i < str.length; i++) {
+          h = Math.imul(31, h) + str.charCodeAt(i) | 0;
+        }
+        return h >>> 0;
+      }
+      function mulberry32(a) {
+        return function() {
+          let t = a += 0x6d2b79f5;
+          t = Math.imul(t ^ t >>> 15, t | 1);
+          t ^= t + Math.imul(t ^ t >>> 7, t | 61);
+          return ((t ^ t >>> 14) >>> 0) / 4294967296;
+        };
+      }
+      function shuffle(array, random) {
+        for (let i = array.length - 1; i > 0; i--) {
+          const j = Math.floor(random() * (i + 1));
+          [array[i], array[j]] = [array[j], array[i]];
+        }
+        return array;
+      }
+
+      // Guardar y cargar desde localStorage
+      function loadState() {
+        try {
+          const stored = JSON.parse(localStorage.getItem('auditState'));
+          if (stored) {
+            state.assignments = stored.assignments || [];
+            state.audits = stored.audits || [];
+          }
+        } catch {}
+      }
+      function saveState() {
+        const data = { assignments: state.assignments, audits: state.audits };
+        localStorage.setItem('auditState', JSON.stringify(data));
+      }
+
+      // Login
+      const loginSection = document.getElementById('loginSection');
+      const navbar = document.getElementById('navbar');
+      const content = document.getElementById('content');
+      const btnLogin = document.getElementById('btnLogin');
+      const loginEmail = document.getElementById('loginEmail');
+      const loginPassword = document.getElementById('loginPassword');
+      const loginUsersFile = document.getElementById('loginUsersFile');
+      const loginError = document.getElementById('loginError');
+      btnLogin.addEventListener('click', () => {
+        const email = loginEmail.value.trim();
+        const pwd = loginPassword.value;
+        const user = state.users.find(u => u.email === email && u.password === pwd);
+        if (user) {
+          state.currentUser = user;
+          loginSection.style.display = 'none';
+          navbar.classList.remove('hidden');
+          content.querySelector('#page-asignaciones').classList.add('active');
+          updateMenuActive('asignaciones');
+          loadState();
+          renderAssignmentsSummary();
+          renderAuditSelect();
+          renderDashboard();
+        } else {
+          loginError.textContent = 'Credenciales incorrectas';
+        }
+      });
+      // Cargar users.json
+      loginUsersFile.addEventListener('change', () => {
+        const file = loginUsersFile.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = e => {
+          try {
+            const json = JSON.parse(e.target.result);
+            if (Array.isArray(json)) state.users = json;
+          } catch {}
+        };
+        reader.readAsText(file);
+      });
+      // Logout
+      document.getElementById('btnLogout').addEventListener('click', () => {
+        state.currentUser = null;
+        loginSection.style.display = 'block';
+        navbar.classList.add('hidden');
+        content.querySelectorAll('section').forEach(sec => sec.classList.remove('active'));
+      });
+      // Navegación
+      navbar.querySelectorAll('.menu button[data-page]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const page = btn.getAttribute('data-page');
+          content.querySelectorAll('section').forEach(sec => sec.classList.remove('active'));
+          const sec = document.getElementById('page-' + page);
+          if (sec) sec.classList.add('active');
+          updateMenuActive(page);
+          if (page === 'dashboard') renderDashboard();
+          if (page === 'auditorias') renderAuditSelect();
+          if (page === 'asignaciones') renderAssignmentsSummary();
+        });
+      });
+      function updateMenuActive(page) {
+        navbar.querySelectorAll('.menu button[data-page]').forEach(btn => {
+          btn.classList.toggle('active', btn.getAttribute('data-page') === page);
+        });
+      }
+
+      // Asignaciones: cargar archivos
+      const arcFile = document.getElementById('arcFile');
+      const estFile = document.getElementById('estFile');
+      const assignMonth = document.getElementById('assignMonth');
+      const assignFraction = document.getElementById('assignFraction');
+      const btnGenAssignments = document.getElementById('btnGenAssignments');
+      const assignSummary = document.getElementById('assignSummary');
+      // Habilitar generación cuando se carga el CSV
+      arcFile.addEventListener('change', () => {
+        if (arcFile.files.length) btnGenAssignments.disabled = false;
+      });
+      // Leer estratificacion.json
+      estFile.addEventListener('change', () => {
+        const f = estFile.files[0];
+        if (!f) return;
+        const reader = new FileReader();
+        reader.onload = e => {
+          try {
+            const data = JSON.parse(e.target.result);
+            if (typeof data.fraccion === 'number') assignFraction.value = data.fraccion;
+            if (data.minimos && typeof data.minimos === 'object') state.stratConfig.minimos = data.minimos;
+          } catch (e) {
+            alert('No se pudo leer estratificacion.json');
+          }
+        };
+        reader.readAsText(f);
+      });
+      // Generar asignaciones
+      btnGenAssignments.addEventListener('click', () => {
+        const file = arcFile.files[0];
+        if (!file) return;
+        const monthVal = assignMonth.value;
+        if (!monthVal) {
+          alert('Selecciona el mes');
+          return;
+        }
+        const fraction = parseFloat(assignFraction.value);
+        if (isNaN(fraction) || fraction < 0 || fraction > 1) {
+          alert('Fracción inválida');
+          return;
+        }
+        state.stratConfig.fraccion = fraction;
+        const reader = new FileReader();
+        reader.onload = e => {
+          state.arcRecords = parseCSV(e.target.result);
+          generateAssignments(monthVal);
+          renderAssignmentsSummary();
+          renderAuditSelect();
+          saveState();
+        };
+        reader.readAsText(file);
+      });
+      function generateAssignments(month) {
+        state.assignments = [];
+        if (!state.arcRecords.length) return;
+        // Filtrar por mes
+        const recs = state.arcRecords.filter(r => {
+          const dateStr = r['FECHA_ADMISION'] || r['FECHA ADMISION'] || '';
+          const d = parseDateStr(dateStr);
+          if (!d || isNaN(d.getTime())) return false;
+          const ym = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+          return ym === month;
+        });
+        // Agrupar por especialidad
+        const groups = {};
+        recs.forEach(r => {
+          let esp = r['ESPECIALIDAD'] || r['Especialidad'] || r['especialidad'] || 'Sin Espec';
+          esp = esp.trim() || 'Sin Espec';
+          if (!groups[esp]) groups[esp] = [];
+          groups[esp].push(r);
+        });
+        // Lista de auditores: solo usuarios con rol Auditor
+        const auditors = state.users.filter(u => (u.rol || '').toLowerCase().includes('aud'));
+        const rng = mulberry32(Date.now());
+        for (const esp in groups) {
+          const arr = groups[esp].slice();
+          shuffle(arr, rng);
+          let n = Math.ceil(arr.length * state.stratConfig.fraccion);
+          const minEsp = state.stratConfig.minimos[esp] || state.stratConfig.minimos[esp.toLowerCase()] || 1;
+          if (n < minEsp) n = minEsp;
+          if (n > arr.length) n = arr.length;
+          const sample = arr.slice(0, n);
+          sample.forEach((rec, idx) => {
+            const aud = auditors[idx % auditors.length];
+            state.assignments.push({
+              admision: rec['ADMISION'] || rec['ADMISION '],
+              especialidad: esp,
+              auditorId: aud.id,
+              auditorNombre: aud.nombre,
+              auditorEmail: aud.email,
+              score: null
+            });
+          });
+        }
+      }
+      function renderAssignmentsSummary() {
+        if (!state.assignments.length) {
+          assignSummary.innerHTML = '<p>No hay asignaciones generadas.</p>';
+          return;
+        }
+        let html = '<table><thead><tr><th>ADMISION</th><th>Especialidad</th><th>Auditor</th></tr></thead><tbody>';
+        state.assignments.forEach(a => {
+          html += `<tr><td>${a.admision}</td><td>${a.especialidad}</td><td>${a.auditorNombre}</td></tr>`;
+        });
+        html += '</tbody></table>';
+        assignSummary.innerHTML = html;
+      }
+
+      // Auditorías
+      const auditSelect = document.getElementById('auditSelect');
+      const auditFormContainer = document.getElementById('auditFormContainer');
+      function renderAuditSelect() {
+        // Filtrar asignaciones pendientes para este auditor
+        const user = state.currentUser;
+        if (!user) return;
+        const myAssigns = state.assignments.filter(a => a.auditorId === user.id);
+        auditSelect.innerHTML = '';
+        if (!myAssigns.length) {
+          auditSelect.innerHTML = '<option value="">Sin asignaciones</option>';
+          auditFormContainer.innerHTML = '';
+          return;
+        }
+        auditSelect.innerHTML = '<option value="">Selecciona…</option>';
+        myAssigns.forEach(a => {
+          const isDone = state.audits.some(aud => aud.admision === a.admision);
+          const opt = document.createElement('option');
+          opt.value = a.admision;
+          opt.textContent = a.admision + (isDone ? ' (completada)' : '');
+          opt.disabled = isDone;
+          auditSelect.appendChild(opt);
+        });
+      }
+      auditSelect.addEventListener('change', () => {
+        const adm = auditSelect.value;
+        if (!adm) {
+          auditFormContainer.innerHTML = '';
+          return;
+        }
+        renderAuditForm(adm);
+      });
+      function renderAuditForm(admision) {
+        // Buscar asignación
+        const assign = state.assignments.find(a => a.admision === admision && a.auditorId === state.currentUser.id);
+        if (!assign) return;
+        // Generar formulario para params
+        let html = '<form id="auditForm">';
+        state.params.forEach(p => {
+          html += '<div class="form-group">';
+          html += `<label>${p.nombre}</label>`;
+          html += `<select name="${p.id}"><option value="">NA</option><option value="1">Sí</option><option value="0">No</option></select>`;
+          html += '<textarea name="' + p.id + '_comentario" placeholder="Comentarios (opcional)"></textarea>';
+          html += '</div>';
+        });
+        html += '<button type="submit" class="btn">Guardar auditoría</button>';
+        html += '</form>';
+        auditFormContainer.innerHTML = html;
+        const form = document.getElementById('auditForm');
+        form.addEventListener('submit', ev => {
+          ev.preventDefault();
+          const formData = new FormData(form);
+          let sum = 0;
+          let count = 0;
+          const paramsRes = {};
+          state.params.forEach(p => {
+            const val = formData.get(p.id);
+            const comment = formData.get(p.id + '_comentario');
+            if (val === '1' || val === '0') {
+              count += 1;
+              if (val === '1') sum += 1;
+            }
+            paramsRes[p.id] = { valor: val || null, comentario: comment || '' };
+          });
+          const score = count ? (sum / count) * 100 : null;
+          state.audits.push({
+            admision: admision,
+            auditorId: state.currentUser.id,
+            params: paramsRes,
+            score: score,
+            fecha: new Date().toISOString()
+          });
+          // Marcar asignación con score
+          const asg = state.assignments.find(a => a.admision === admision && a.auditorId === state.currentUser.id);
+          if (asg) asg.score = score;
+          saveState();
+          alert('Auditoría guardada. Puntuación: ' + (score !== null ? score.toFixed(1) + '%' : 'NA'));
+          renderAuditSelect();
+          auditFormContainer.innerHTML = '';
+          renderDashboard();
+        });
+      }
+
+      // Dashboard
+      const dashboardContent = document.getElementById('dashboardContent');
+      function renderDashboard() {
+        let totalAssign = state.assignments.length;
+        let completed = state.audits.length;
+        let avgScore = null;
+        const scores = state.audits.map(a => a.score).filter(s => s !== null);
+        if (scores.length) avgScore = scores.reduce((a, b) => a + b, 0) / scores.length;
+        let html = '';
+        html += `<p>Total de asignaciones: <strong>${totalAssign}</strong></p>`;
+        html += `<p>Auditorías completadas: <strong>${completed}</strong></p>`;
+        html += `<p>Puntuación promedio: <strong>${avgScore !== null ? avgScore.toFixed(1) + '%' : 'NA'}</strong></p>`;
+        // Tabla de auditorías por admisión
+        html += '<h3>Auditorías realizadas</h3>';
+        if (!state.audits.length) {
+          html += '<p>No hay auditorías guardadas.</p>';
+        } else {
+          html += '<table><thead><tr><th>ADMISION</th><th>Auditor</th><th>Score</th><th>Fecha</th></tr></thead><tbody>';
+          state.audits.forEach(a => {
+            const user = state.users.find(u => u.id === a.auditorId);
+            html += `<tr><td>${a.admision}</td><td>${user ? user.nombre : a.auditorId}</td><td>${a.score !== null ? a.score.toFixed(1) + '%' : 'NA'}</td><td>${new Date(a.fecha).toLocaleString()}</td></tr>`;
+          });
+          html += '</tbody></table>';
+        }
+        dashboardContent.innerHTML = html;
+      }
+
+    </script>
+  </body>
+</html>

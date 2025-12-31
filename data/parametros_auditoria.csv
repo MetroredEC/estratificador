@@ -1,0 +1,6 @@
+id,categoria,parametro,clave_kpi,descripcion
+p1,Registro,Historia clínica legible,registro,
+p2,Diagnóstico,Diagnóstico correcto,guia,
+p3,Registro,Signos vitales completos,signos,
+p4,Pertinencia,Exámenes pertinentes,examen,
+p5,Guías,Adherencia a guías,guia,
